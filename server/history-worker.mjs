@@ -6,6 +6,18 @@ const VERSION='2025-09-03';
 const dec=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/').padEnd(Math.ceil(s.length/4)*4,'=')),c=>c.charCodeAt(0));
 const parse=s=>JSON.parse(new TextDecoder().decode(dec(s)));
 const isDate=s=>/^\d{4}-\d{2}-\d{2}$/.test(s)&&!Number.isNaN(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s;
+// Temporary private acceptance test; only a hash is stored in the public repository.
+const TEST_HASH='c780c560aecde77c141944a550ae18435a3e09dd70c98208ad53fb464205be9a';
+const TEST_EXPIRES=Date.parse('2026-12-08T00:00:00+08:00');
+async function authorizeTest(request){
+ if(Date.now()>=TEST_EXPIRES||request.headers.get('Origin')!==PREVIEW)return false;
+ const token=request.headers.get('Authorization')?.match(/^Bearer ([A-Za-z0-9_-]{43})$/)?.[1];
+ if(!token)return false;
+ const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token));
+ const hex=Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('');
+ let diff=0;for(let i=0;i<TEST_HASH.length;i++)diff|=hex.charCodeAt(i)^TEST_HASH.charCodeAt(i);
+ return diff===0;
+}
 async function authorize(request,env){
  const team=String(env.ACCESS_TEAM_URL||'').replace(/\/$/,'');
  if(!/^https:\/\/[a-z0-9-]+\.cloudflareaccess\.com$/i.test(team)||!env.ACCESS_AUD||!env.ALLOWED_EMAILS)return false;
@@ -64,7 +76,8 @@ async function readDay(env,date){
 export default {async fetch(request,env){
  const url=new URL(request.url);
  if(url.hostname!==HOST||!['/api/history','/api/history/auth'].includes(url.pathname))return json(request,{status:'not_found'},404);
- if(!await authorize(request,env))return json(request,{status:'unauthorized'},401);
+ if(request.method==='OPTIONS'&&request.headers.get('Origin')===PREVIEW)return new Response(null,{status:204,headers:{...cors(request),'Access-Control-Allow-Methods':'GET, OPTIONS','Access-Control-Allow-Headers':'Authorization','Access-Control-Max-Age':'300'}});
+ if(!await authorizeTest(request)&&!await authorize(request,env))return json(request,{status:'unauthorized'},401);
  if(request.method!=='GET')return json(request,{status:'method_not_allowed'},405);
  if(url.pathname==='/api/history/auth')return new Response('Cara Tao: authorized. Return to the diary.',{headers:{...cors(request),'Content-Type':'text/plain; charset=utf-8'}});
  const date=url.searchParams.get('date')||'';if(!isDate(date))return json(request,{status:'invalid_date'},400);
