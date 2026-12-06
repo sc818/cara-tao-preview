@@ -45,6 +45,22 @@ function bootstrap(storage,loc,migrate){
   return {live:true,state,config:cfg,blocked:false};
  }catch{return {live:true,state:empty(),config:null,blocked:true};}
 }
+// Read only the two existing public configuration literals from the pinned original site.
+const LEGACY_SOURCE='https://raw.githubusercontent.com/sc818/cara-tao/e6c24419dfe5694793a2bd90a2fa24a238caf9a3/index.html';
+async function resolveConfig(loc,existing,fetcher){
+ if(!isLive(loc))return null;
+ if(existing)return existing;
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
+ try{
+  const response=await fetcher(LEGACY_SOURCE,{cache:'no-store',credentials:'omit',signal:controller.signal});
+  if(!response.ok)return null;
+  const source=await response.text();
+  const endpoint=source.match(/const DIARY_ENDPOINT=['"]([^'"]+)['"]/)?.[1];
+  const key=source.match(/const MOBILE_DIARY_KEY=['"]([^'"]+)['"]/)?.[1];
+  if(!endpoint||!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(endpoint)||!key||! /^[a-f0-9]{64}$/i.test(key))return null;
+  return {endpoint,key};
+ }catch{return null;}finally{clearTimeout(timer);}
+}
 async function request(cfg,action,pending){
  if(!cfg)return {status:'local'};
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),30000);
@@ -57,5 +73,5 @@ async function request(cfg,action,pending){
   const result=await response.json();if(result?.status==='denied'||result?.code==='denied')return {status:'denied'};return result;
  }finally{clearTimeout(timer);}
 }
-root.CaraProductionRuntime={isLive,bootstrap,mergeVocabulary,request,LIVE_KEY};
+root.CaraProductionRuntime={isLive,bootstrap,mergeVocabulary,resolveConfig,request,LIVE_KEY};
 })(typeof window!=='undefined'?window:globalThis);
