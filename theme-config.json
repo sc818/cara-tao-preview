@@ -1,0 +1,36 @@
+{
+  "mode": "auto",
+  "christmasStart": "12-01",
+  "christmasEnd": "01-06",
+  "sceneMode": "daily",
+  "enabled": {
+    "normal": [
+      "nap",
+      "visitor",
+      "snail",
+      "explore",
+      "stretch",
+      "kibble",
+      "peek",
+      "water",
+      "walk",
+      "lizard",
+      "tap-water",
+      "sprinkler",
+      "tree",
+      "rest"
+    ],
+    "christmas": [
+      "festive-nap",
+      "festive-visitor",
+      "festive-quiet",
+      "festive-stretch",
+      "festive-food",
+      "festive-snail"
+    ]
+  },
+  "fixed": {
+    "normal": "nap",
+    "christmas": "festive-nap"
+  }
+}
