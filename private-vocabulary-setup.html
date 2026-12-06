@@ -1,0 +1,14 @@
+<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Cara Tao | Vocabolario</title><style>body{font:18px/1.65 system-ui,sans-serif;background:#fcfaf6;color:#354238;max-width:520px;margin:48px auto;padding:22px}h1{font-size:27px}a{color:#435e49}#result{white-space:pre-line}</style></head><body><h1>Piano Piano | Cara Tao</h1><h2>Vocabolario · 私人詞庫</h2><p id="result" role="status">Preparazione…</p><a href="./index.html">Torna al diario · 返回日記</a><script>
+"use strict";
+const result=document.getElementById('result'),key='cara-tao-private-vocabulary-v1';
+function validate(x){return x&&x.app==='cara-tao-vocabulary'&&x.version===1&&['food','rehab'].every(k=>Array.isArray(x.options?.[k])&&x.options[k].length<=1000&&x.options[k].every(v=>typeof v==='string'&&v.trim()&&v.length<=120));}
+function run(storage,loc){
+ if(loc.protocol!=='https:'||loc.hostname!=='tao.iron-roast.com')throw Error('origin');
+ if(!loc.hash.startsWith('#vocab=')||loc.hash.length>30000)throw Error('link');
+ const x=JSON.parse(decodeURIComponent(loc.hash.slice(7)));if(!validate(x))throw Error('data');
+ const raw=JSON.stringify(x);storage.setItem(key,raw);if(storage.getItem(key)!==raw)throw Error('storage');
+ return [x.options.food.length,x.options.rehab.length];
+}
+try{const [food,rehab]=run(localStorage,location);try{history.replaceState(null,'',location.pathname)}catch{}result.textContent='Vocabolario salvato su questo dispositivo.\n'+food+' voci alimentari · '+rehab+' voci di riabilitazione.\nSarà disponibile nella nuova versione del diario.\n\n私人詞庫已預存：'+food+' 項食物、'+rehab+' 項復健。新版將自動帶入。';}
+catch{result.textContent='Impossibile caricare il vocabolario. Apri il collegamento originale sul dispositivo usato per il diario.\n\n載入未完成，請在平常記日記的瀏覽器開啟完整連結。';}
+</script></body></html>
