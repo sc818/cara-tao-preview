@@ -37,7 +37,10 @@ async function sync(record,day,entry,persist,request,makeId){
  const pending=entry.pending;
  try{
   let result=await request('lookup',pending);
-  if(result?.status==='missing')result=await request('save',pending);
+  if(result?.status==='missing'){
+   if(result.id!==pending.id)return 'uncertain';
+   result=await request('save',pending);
+  }
   if(['local','denied'].includes(result?.status))return result.status;
   if(result?.id!==pending.id)return 'uncertain';
   if(['saved','duplicate'].includes(result.status)&&['done','pending'].includes(result.backup)){
