@@ -319,7 +319,7 @@ async function confirmLive(b){
   production.config=await CaraProductionRuntime.resolveConfig(location,production.config,window.fetch.bind(window));
   if(!production.config){msg('原版雲端連線設定暫時無法取得，草稿已保留，請重試。','Configurazione cloud non disponibile. Bozza conservata; riprova.');return;}
   const entry=(data.sync[d]??={});
-  const result=await CaraProductionSync.sync(r,d,entry,save,(action,pending)=>CaraProductionRuntime.request(production.config,action,pending),()=>crypto.randomUUID());
+  const result=await CaraProductionSync.sync(r,d,entry,save,(action,pending)=>CaraProductionRuntime.request(production.config,action,pending),CaraProductionSync.revisionId);
   const exact=entry.last===JSON.stringify(CaraProductionSync.diaryPayload(r,d));
   if(['saved','duplicate'].includes(result)&&entry.receipt?.backup==='done'&&exact){data.records[d]=structuredClone(r);if(!save()){msg('雲端已確認，本機保存需重試。','Cloud verificato; riprova il salvataggio locale.');return;}closePreview();render();notify(bi('Notion 已儲存，Drive 備份完成。','Salvato in Notion. Backup Drive completato.'));return;}
   if(result==='backup')msg('Notion 已儲存，Drive 備份待完成，請重試。','Notion salvato. Riprova il backup Drive.');
