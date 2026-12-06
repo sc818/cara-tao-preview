@@ -1,21 +1,32 @@
 <!doctype html>
 <html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cara Tao｜連線檢查</title><style>body{font:17px/1.7 system-ui,sans-serif;background:#fcfaf5;color:#363d35;max-width:600px;margin:48px auto;padding:20px}button{font:inherit;padding:12px 20px;background:#50684c;color:white;border:0;border-radius:12px;cursor:pointer}button:disabled{opacity:.6}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#fff;padding:16px;border-radius:10px}</style><h1>日記連線檢查</h1><p>只向原有儲存端查詢一個全新的隨機編號，不送出日記、不新增資料、不修改 Notion 或 Drive。</p><button id="check">檢查原版連線</button><pre id="result" role="status">尚未檢查</pre><script>
 const button=document.getElementById('check'),out=document.getElementById('result');
+const receiptIds=location.hash.startsWith('#receipts=')?location.hash.slice(10).split(',').filter(x=>/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(x)).slice(0,5):[];
+if(receiptIds.length){document.querySelector('p').textContent='查詢既有日記的儲存與備份回執。只查詢，不新增或修改任何資料。';button.textContent='驗證既有日記備份';try{history.replaceState(history.state,'',location.pathname+location.search)}catch{}}
 button.onclick=async()=>{button.disabled=true;let stage='讀取原版公開程式';let timer;const c=new AbortController();
-try{out.textContent='正在'+stage+'…';timer=setTimeout(()=>c.abort(),35000);
-const source=await fetch('https://raw.githubusercontent.com/sc818/cara-tao/HEAD/index.html',{cache:'no-store',signal:c.signal,credentials:'omit'});
+try{out.textContent='正在'+stage+'…';timer=setTimeout(()=>c.abort(),45000);
+const source=await fetch('https://raw.githubusercontent.com/sc818/cara-tao/e6c24419dfe5694793a2bd90a2fa24a238caf9a3/index.html',{cache:'no-store',signal:c.signal,credentials:'omit'});
 if(!source.ok)throw Error('HTTP '+source.status);
 const html=await source.text();
 const endpoint=html.match(/const DIARY_ENDPOINT=['"]([^'"]+)['"]/)?.[1];
 const key=html.match(/const MOBILE_DIARY_KEY=['"]([^'"]+)['"]/)?.[1];
 if(!endpoint||!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(endpoint)||!key)throw Error('找不到符合預期的原版連線設定');
-stage='查詢原有儲存端';out.textContent='正在'+stage+'…';const id=crypto.randomUUID();
-const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},credentials:'omit',redirect:'follow',cache:'no-store',signal:c.signal,body:JSON.stringify({action:'mobile-diary-lookup',key,id})});
-if(!response.ok)throw Error('HTTP '+response.status);
-let result;try{result=await response.json()}catch{throw Error('回應不是有效的 JSON')}
-if(result?.status==='missing'&&result.id===id)out.textContent='連線成功：原有後端接受查詢，確認測試編號不存在。\n注意：這不等於已驗證 Notion 寫入或 Drive 備份。';
-else if(result?.status==='denied'||result?.code==='denied')out.textContent='後端拒絕查詢：現有授權可能無效。';
-else out.textContent='收到回應，但不是預期的唯讀查詢結果。尚不能判定儲存功能正常。';
-}catch(e){out.textContent=stage+'失敗：'+(e.name==='AbortError'?'連線逾時':String(e.message))+'\n目前無法確認原有後端可用。';}finally{clearTimeout(timer);button.disabled=false;}
+stage='查詢原有儲存端';
+const ids=receiptIds.length?receiptIds:[crypto.randomUUID()];
+const reports=[];
+for(let i=0;i<ids.length;i++){
+ const id=ids[i];out.textContent='正在查詢 '+(i+1)+' / '+ids.length+'…';
+ const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},credentials:'omit',redirect:'follow',cache:'no-store',signal:c.signal,body:JSON.stringify({action:'mobile-diary-lookup',key,id})});
+ if(!response.ok)throw Error('HTTP '+response.status);
+ let result;try{result=await response.json()}catch{throw Error('回應不是有效的 JSON')}
+ if(result?.status==='denied'||result?.code==='denied')reports.push('紀錄 '+(i+1)+'：後端拒絕查詢');
+ else if(result?.id!==id)reports.push('紀錄 '+(i+1)+'：回執編號不符，無法驗證');
+ else if(['saved','duplicate'].includes(result.status)&&result.backup==='done')reports.push('紀錄 '+(i+1)+'：Notion 已儲存，Drive 備份完成（後端回報）');
+ else if(['saved','duplicate'].includes(result.status)&&result.backup==='pending')reports.push('紀錄 '+(i+1)+'：Notion 已儲存，Drive 備份待完成');
+ else if(result.status==='missing')reports.push(receiptIds.length?'紀錄 '+(i+1)+'：找不到既有回執':'連線成功：原有後端接受查詢，確認測試編號不存在。');
+ else reports.push('紀錄 '+(i+1)+'：回應未能確認備份狀態');
+}
+out.textContent=reports.join('\n')+'\n\n本次沒有送出新日記；尚未測試新版實際寫入。';
+}catch(e){out.textContent=stage+'失敗：'+(e.name==='AbortError'?'連線逾時':String(e.message))+'\n目前無法確認所有回執。';}finally{clearTimeout(timer);button.disabled=false;}
 };
 </script></html>
