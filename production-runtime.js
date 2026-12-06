@@ -1,0 +1,61 @@
+/* Production-only bootstrap. Public preview never reads or sends production data.
+   Private configuration is provisioned separately; no secrets or diary data are embedded. */
+(function(root){
+"use strict";
+const LIVE_HOST='tao.iron-roast.com';
+const LIVE_KEY='cara-tao-production-v1';
+const OLD_KEY='piano-piano-diary-v2';
+const PRIVATE_KEY='cara-tao-private-cloud-config-v1';
+const isLive=(loc)=>loc.protocol==='https:'&&loc.hostname===LIVE_HOST;
+const empty=()=>({app:'cara-tao-production',version:1,records:{},drafts:{},options:{food:[],pieces:[],rehab:[],people:[]},inputs:{},sync:{}});
+const key=v=>v.trim().normalize('NFC').toLocaleLowerCase('it');
+const validOptions=x=>x&&['food','rehab'].every(k=>Array.isArray(x.options?.[k])&&x.options[k].length<=1000&&x.options[k].every(v=>typeof v==='string'&&v.trim()&&v.length<=120));
+function mergeVocabulary(state,x){
+ if(!validOptions(x)||x.app!=='cara-tao-vocabulary'||x.version!==1)throw Error('Invalid vocabulary');
+ let added=0;state.vocabCounts??={};
+ for(const k of ['food','rehab']){
+  const known=new Map(state.options[k].filter(v=>typeof v==='string').map(v=>[key(v),v]));
+  const counts=new Map(Object.entries(state.vocabCounts[k]||{}));
+  for(const raw of x.options[k]){
+   const v=raw.trim();let canonical=known.get(key(v));
+   if(!canonical){canonical=v;state.options[k].push(v);known.set(key(v),v);added++;}
+   const n=x.counts?.[k]?.[raw];
+   if(Number.isSafeInteger(n)&&n>0&&n<=100000)counts.set(canonical,Math.max(counts.get(canonical)||0,n));
+  }
+  state.vocabCounts[k]=Object.fromEntries(counts);
+ }
+ return added;
+}
+function bootstrap(storage,loc,migrate){
+ if(!isLive(loc))return {live:false};
+ try{
+  const raw=storage.getItem(OLD_KEY),existing=storage.getItem(LIVE_KEY);
+  let state=existing?JSON.parse(existing):empty();
+  if(state.app!=='cara-tao-production'||!['records','drafts','options','inputs','sync'].every(k=>state[k]&&typeof state[k]==='object'&&!Array.isArray(state[k])))throw Error('Invalid destination');
+  if(raw&&!state.legacyMigration?.complete){
+   const result=migrate(JSON.parse(raw),existing?state:null,storage.getItem('piano-piano-lang-v2'));
+   if(!result.state)throw Error('Conflicting dates');
+   state=result.state;
+  }
+  let cfg=null;
+  try{const x=JSON.parse(storage.getItem(PRIVATE_KEY)||'null');if(x&&typeof x.endpoint==='string'&&/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(x.endpoint)&&typeof x.key==='string'&&x.key.length>=24)cfg=x;}catch{}
+  if(cfg?.vocabulary&&!state.privateVocabImported){mergeVocabulary(state,cfg.vocabulary);state.privateVocabImported=true;}
+  // Preserve the old key; only commit the independently named new storage.
+  storage.setItem(LIVE_KEY,JSON.stringify(state));
+  return {live:true,state,config:cfg,blocked:false};
+ }catch{return {live:true,state:empty(),config:null,blocked:true};}
+}
+async function request(cfg,action,pending){
+ if(!cfg)return {status:'local'};
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),30000);
+ try{
+  const base={action:'mobile-diary-'+action,key:cfg.key};
+  const response=await fetch(cfg.endpoint,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},credentials:'omit',redirect:'follow',cache:'no-store',signal:controller.signal,body:JSON.stringify(action==='save'?{...base,payload:pending}:{...base,id:pending.id})});
+  if([404,405,503].includes(response.status))return {status:'local'};
+  if([401,403].includes(response.status))return {status:'denied'};
+  if(!response.ok)throw Error('request');
+  const result=await response.json();if(result?.status==='denied'||result?.code==='denied')return {status:'denied'};return result;
+ }finally{clearTimeout(timer);}
+}
+root.CaraProductionRuntime={isLive,bootstrap,mergeVocabulary,request,LIVE_KEY};
+})(typeof window!=='undefined'?window:globalThis);
