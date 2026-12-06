@@ -26,11 +26,21 @@ function diaryPayload(record, day){
   '排便':({yes:'有',no:'無'})[record.bowel]||''
  }};
 }
+// Stable UUID for an identical complete diary payload. A changed payload has a new
+// revision ID; the server must separately upsert the canonical diary by date.
+async function revisionId(payload){
+ const bytes=new TextEncoder().encode('cara-tao-diary-revision-v1\n'+JSON.stringify(payload));
+ const hash=new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256',bytes)).slice(0,16);
+ hash[6]=(hash[6]&15)|64;
+ hash[8]=(hash[8]&63)|128;
+ const hex=Array.from(hash,b=>b.toString(16).padStart(2,'0')).join('');
+ return hex.slice(0,8)+'-'+hex.slice(8,12)+'-'+hex.slice(12,16)+'-'+hex.slice(16,20)+'-'+hex.slice(20);
+}
 async function sync(record,day,entry,persist,request,makeId){
  const nextPayload=diaryPayload(record,day);
  if(!entry.pending){
   if(entry.last===JSON.stringify(nextPayload)&&entry.receipt?.backup==='done')return 'duplicate';
-  entry.pending={...nextPayload,id:makeId()};
+  entry.pending={...nextPayload,id:await makeId(nextPayload)};
   if(!persist())return 'storage';
  }
  if(!persist())return 'storage';
@@ -52,5 +62,5 @@ async function sync(record,day,entry,persist,request,makeId){
   return ['local','denied'].includes(result?.status)?result.status:'uncertain';
  }catch{return 'uncertain';}
 }
-root.CaraProductionSync={diaryPayload,sync};
+root.CaraProductionSync={diaryPayload,sync,revisionId};
 })(typeof window!=='undefined'?window:globalThis);
