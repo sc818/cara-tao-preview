@@ -53,6 +53,19 @@ function bootstrap(storage,loc,migrate){
     state=copy;vocabTransfer={ok:true,added};
    }catch{vocabTransfer={ok:false};}
   }
+  // A setup page on the same origin can prepare the vocabulary before the site switch.
+  // This key contains vocabulary only, never credentials or diary entries.
+  const stagedRaw=storage.getItem('cara-tao-private-vocabulary-v1');
+  if(stagedRaw){
+   try{
+    const staged=JSON.parse(stagedRaw);
+    const copy=JSON.parse(JSON.stringify(state));
+    const added=mergeVocabulary(copy,staged);
+    copy.privateVocabImported=true;
+    state=copy;
+    if(!vocabTransfer&&added>0)vocabTransfer={ok:true,added};
+   }catch{if(!vocabTransfer)vocabTransfer={ok:false};}
+  }
   // Preserve the old key; only commit the independently named new storage.
   storage.setItem(LIVE_KEY,JSON.stringify(state));
   return {live:true,state,config:cfg,blocked:false,vocabTransfer};
