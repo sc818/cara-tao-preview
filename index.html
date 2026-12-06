@@ -332,11 +332,13 @@ function mockReceipt(d,r){const payload=payloadFor(r,d);const entry=(data.sync??
 function hasContent(r){return Object.values(r.meals).some(a=>a.length)||Object.values(r.sleep).some(v=>v!=null&&v!=='')||r.practice.done||r.rehab.done||r.bowel||r.mood||r.energy||r.limbSymptoms.length||r.weight||r.social.met||r.expenses.length||r.notes.trim();}
 function hasUnfinished(r){return personDraft.trim()||expenseDraft.amount.trim()||expenseDraft.note.trim()||Object.values(r.mealDrafts).some(v=>v.trim());}
 
+// Private, temporary acceptance link; never store its credential in the public source or browser storage.
+const historyTestToken=(()=>{if(location.origin!=='https://sc818.github.io'||!location.pathname.startsWith('/cara-tao-preview/'))return '';const m=location.hash.match(/^#history-test=([A-Za-z0-9_-]{43})$/);if(!m)return '';try{history.replaceState(history.state,'',location.pathname+location.search);}catch{}return m[1];})();
 let historyRequest=0;
 async function fetchCloudHistory(d,fetcher=window.fetch.bind(window)){
  const endpoint='https://tao.iron-roast.com/api/history?date='+encodeURIComponent(d);
  try{
-  const res=await fetcher(endpoint,{method:'GET',credentials:'include',cache:'no-store',redirect:'error'});
+  const res=await fetcher(endpoint,{method:'GET',credentials:historyTestToken?'omit':'include',...(historyTestToken?{headers:{Authorization:'Bearer '+historyTestToken}}:{}),cache:'no-store',redirect:'error'});
   const type=res.headers.get('Content-Type')||'';
   if(res.status===401||res.status===403)return {status:'unauthorized'};
   if(!type.includes('application/json'))return {status:'unavailable'};
