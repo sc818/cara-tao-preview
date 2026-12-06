@@ -40,9 +40,22 @@ function bootstrap(storage,loc,migrate){
   let cfg=null;
   try{const x=JSON.parse(storage.getItem(PRIVATE_KEY)||'null');if(x&&typeof x.endpoint==='string'&&/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(x.endpoint)&&typeof x.key==='string'&&x.key.length>=24)cfg=x;}catch{}
   if(cfg?.vocabulary&&!state.privateVocabImported){mergeVocabulary(state,cfg.vocabulary);state.privateVocabImported=true;}
+  // Private vocabulary transfer via URL fragment; fragments are not sent in HTTP requests.
+  // Apply only on the real origin and clear the fragment only after persistence succeeds.
+  let vocabTransfer=null;
+  if(typeof loc.hash==='string'&&loc.hash.startsWith('#vocab=')){
+   try{
+    if(loc.hash.length>30000)throw Error('oversized vocabulary');
+    const incoming=JSON.parse(decodeURIComponent(loc.hash.slice(7)));
+    const copy=JSON.parse(JSON.stringify(state));
+    const added=mergeVocabulary(copy,incoming);
+    copy.privateVocabImported=true;
+    state=copy;vocabTransfer={ok:true,added};
+   }catch{vocabTransfer={ok:false};}
+  }
   // Preserve the old key; only commit the independently named new storage.
   storage.setItem(LIVE_KEY,JSON.stringify(state));
-  return {live:true,state,config:cfg,blocked:false};
+  return {live:true,state,config:cfg,blocked:false,vocabTransfer};
  }catch{return {live:true,state:empty(),config:null,blocked:true};}
 }
 // Read only the two existing public configuration literals from the pinned original site.
