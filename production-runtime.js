@@ -92,7 +92,7 @@ async function request(cfg,action,pending){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),30000);
  try{
   const base={action:'mobile-diary-'+action,key:cfg.key};
-  const response=await fetch(cfg.endpoint,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},credentials:'omit',redirect:'follow',cache:'no-store',signal:controller.signal,body:JSON.stringify(action==='save'?{...base,payload:pending}:{...base,id:pending.id})});
+  const response=await fetch(cfg.endpoint,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},credentials:'omit',redirect:'follow',cache:'no-store',signal:controller.signal,body:JSON.stringify(action==='save'?{...base,payload:pending}:{...base,id:pending.id,date:pending.date})});
   if([404,405,503].includes(response.status))return {status:'local'};
   if([401,403].includes(response.status))return {status:'denied'};
   if(!response.ok)throw Error('request');
