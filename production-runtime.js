@@ -3,6 +3,7 @@
 (function(root){
 "use strict";
 const LIVE_HOST='tao.iron-roast.com';
+const DAILY_ENDPOINT="https://script.google.com/macros/s/AKfycbyHguQWdWWyZ6LJYCeKpyg_84QGNPRZ9e33b_3lvI4AS4-bWUia7ZmaGUqWaDgGftc4/exec";
 const LIVE_KEY='cara-tao-production-v1';
 const OLD_KEY='piano-piano-diary-v2';
 const PRIVATE_KEY='cara-tao-private-cloud-config-v1';
@@ -75,7 +76,7 @@ function bootstrap(storage,loc,migrate){
 const LEGACY_SOURCE='https://raw.githubusercontent.com/sc818/cara-tao/e6c24419dfe5694793a2bd90a2fa24a238caf9a3/index.html';
 async function resolveConfig(loc,existing,fetcher){
  if(!isLive(loc))return null;
- if(existing)return existing;
+ if(existing?.endpoint===DAILY_ENDPOINT&&/^[a-f0-9]{64}$/i.test(existing.key))return existing;
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
  try{
   const response=await fetcher(LEGACY_SOURCE,{cache:'no-store',credentials:'omit',signal:controller.signal});
