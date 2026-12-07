@@ -269,7 +269,10 @@ function doPost(e){
     const key=caraProps().getProperty('CARA_WRITE_KEY');
     if(!key||key.length<32||q.key!==key)return caraResponse({status:'denied'});
     const c=caraConfig();
-    if(!c.live)return caraResponse({status:'denied'});
+    const requestDate=q.action==='mobile-diary-save'?q.payload?.date:q.date;
+    // Web tests can only write explicitly synthetic dates in the isolated test folder.
+    if(!c.live && !/^2099-12-(?:0[1-9]|1[0-9]|2[0-8])$/.test(requestDate||''))return caraResponse({status:'denied'});
+    if(c.live && (!/^\d{4}-\d{2}-\d{2}$/.test(requestDate||'')||requestDate>Utilities.formatDate(new Date(),'Europe/Rome','yyyy-MM-dd')))return caraResponse({status:'denied'});
     if(q.action==='mobile-diary-save')return caraResponse(caraDailySave(caraStore(c),q.payload));
     if(q.action==='mobile-diary-lookup'){
       // The new client must include date as well as id. Old client is unchanged.
@@ -284,4 +287,14 @@ function doPost(e){
     }
     return caraResponse({status:'rejected',id:q.id});
   }catch(_){return caraResponse({status:'uncertain',id:q?.payload?.id||q?.id});}
+}
+
+// Run once in the editor; the existing key is reused, never rotated silently.
+function caraPrepareWebTest(){
+  const c=caraConfig();if(c.live)throw Error('Test only');
+  const p=caraProps();
+  let key=p.getProperty('CARA_WRITE_KEY');
+  if(!key){key=(Utilities.getUuid()+Utilities.getUuid()).replace(/-/g,'');p.setProperty('CARA_WRITE_KEY',key);}
+  if(!/^[a-f0-9]{64}$/i.test(key))throw Error('Invalid existing key');
+  console.log('Private test link (do not post a screenshot or share): https://sc818.github.io/cara-tao-preview/write-test.html#key='+key);
 }
