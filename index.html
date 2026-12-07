@@ -359,7 +359,45 @@ function hasUnfinished(r){return personDraft.trim()||expenseDraft.amount.trim()|
 
 // Private, temporary acceptance link; never store its credential in the public source or browser storage.
 let memoryHistoryToken='';
-function historyPrivateToken(){if(!LIVE&&(location.origin!=='https://sc818.github.io'||!/^\/cara-tao-preview(?:\/|$)/.test(location.pathname)))return '';const k='cara-history-private-link',m=location.hash.match(/^#history-test=([A-Za-z0-9_-]{43})$/);let token=m?.[1]||memoryHistoryToken;try{token=token||localStorage.getItem(k)||sessionStorage.getItem('cara-history-test-session')||'';}catch{}if(!/^[A-Za-z0-9_-]{43}$/.test(token))return '';memoryHistoryToken=token;try{localStorage.setItem(k,token);}catch{}try{sessionStorage.setItem('cara-history-test-session',token);}catch{}return token;}
+const historyTokenKey='cara-history-private-link';
+const validHistoryToken=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{43}$/.test(v);
+function historyTokenScope(){return LIVE||(location.origin==='https://sc818.github.io'&&/^\/cara-tao-preview(?:\/|$)/.test(location.pathname));}
+function historyTokenDB(mode,value){
+ return new Promise(resolve=>{
+  try{
+   if(!window.indexedDB){resolve('');return;}
+   const req=indexedDB.open('cara-tao-private-access-v1',1);
+   req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains('access'))req.result.createObjectStore('access');};
+   req.onerror=req.onblocked=()=>resolve('');
+   req.onsuccess=()=>{const db=req.result;try{const tx=db.transaction('access',mode),store=tx.objectStore('access'),op=mode==='readwrite'?store.put(value,historyTokenKey):store.get(historyTokenKey);let result='';op.onsuccess=()=>{result=mode==='readwrite'?value:op.result;};tx.oncomplete=()=>{db.close();resolve(result||'');};tx.onerror=tx.onabort=()=>{db.close();resolve('');};}catch{db.close();resolve('');}};
+  }catch{resolve('');}
+ });
+}
+function rememberHistoryToken(token){
+ if(!validHistoryToken(token))return '';
+ memoryHistoryToken=token;
+ try{localStorage.setItem(historyTokenKey,token);}catch{}
+ try{sessionStorage.setItem('cara-history-test-session',token);}catch{}
+ void historyTokenDB('readwrite',token);
+ return token;
+}
+function historyPrivateToken(){
+ if(!historyTokenScope())return '';
+ const m=location.hash.match(/^#history-test=([A-Za-z0-9_-]{43})$/);
+ if(m)return rememberHistoryToken(m[1]);
+ if(validHistoryToken(memoryHistoryToken))return memoryHistoryToken;
+ let token='';try{token=localStorage.getItem(historyTokenKey)||'';}catch{}
+ if(!validHistoryToken(token)){try{token=sessionStorage.getItem('cara-history-test-session')||'';}catch{}}
+ return validHistoryToken(token)?rememberHistoryToken(token):'';
+}
+async function restoreHistoryToken(){
+ const current=historyPrivateToken();if(current)return current;
+ if(!historyTokenScope())return '';
+ let timer;try{
+  const token=await Promise.race([historyTokenDB('readonly'),new Promise(resolve=>{timer=setTimeout(()=>resolve(''),2000);})]);
+  return historyPrivateToken()||rememberHistoryToken(token);
+ }finally{clearTimeout(timer);}
+}
 historyPrivateToken();
 window.addEventListener('hashchange',()=>{historyPrivateToken();if(view==='history')void openHistoryDay(readDay||date);else if(view==='today')void loadCloudPreferences(date);});
 function parseHistoryStory(raw,makeEmpty){
@@ -449,7 +487,7 @@ function applyCloudPreferences(d,p){
  }
 }
 async function loadCloudPreferences(d){
- if(!validDay(d)||!historyPrivateToken())return;
+ if(!validDay(d)||!await restoreHistoryToken())return;
  if(preferenceJobs.has(d))return preferenceJobs.get(d);
  if(cloudPreferences.has(d)){applyCloudPreferences(d,cloudPreferences.get(d));return;}
  const job=(async()=>{
@@ -472,7 +510,7 @@ async function loadCloudPreferences(d){
 let historyRequest=0;
 async function fetchCloudHistory(d,fetcher=window.fetch.bind(window)){
  const endpoint=(LIVE?location.origin:'https://tao.iron-roast.com')+'/api/history?date='+encodeURIComponent(d);
- const historyTestToken=historyPrivateToken();
+ const historyTestToken=await restoreHistoryToken();
  if(!historyTestToken)return {status:'unavailable',reason:'link'};
  const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),15000);
  try{
@@ -501,7 +539,7 @@ async function openHistoryDay(d){
   try{openPreview('read',d,true);window.scrollTo(0,0);}catch{closePreview(false);status.textContent=bi('日記已讀取，顯示格式異常。','Diario ricevuto; errore di visualizzazione.');const raw=document.createElement('p');raw.style.whiteSpace='pre-wrap';raw.textContent=result.text;status.after(raw);}return;
  }
  if(result.status==='missing'){status.textContent=bi('這一天尚無日記。','Nessun diario per questa data.');return;}
- const errors={link:['私人連結未載入','Link privato non caricato'],key:['私人連結與 Worker 設定不一致','Link privato non corrispondente'],route:['日記服務路徑異常','Percorso del servizio non disponibile'],notion:['Worker 無法讀取 Notion','Il servizio non riesce a leggere Notion'],content:['Notion 回傳內容異常','Contenuto Notion non valido'],network:['無法連接日記服務','Connessione al servizio non riuscita']};
+ const errors={link:['請在此瀏覽器開啟一次原本的私人日記網址。','Apri una volta il link privato in questo browser.'],key:['私人連結與 Worker 設定不一致','Link privato non corrispondente'],route:['日記服務路徑異常','Percorso del servizio non disponibile'],notion:['Worker 無法讀取 Notion','Il servizio non riesce a leggere Notion'],content:['Notion 回傳內容異常','Contenuto Notion non valido'],network:['無法連接日記服務','Connessione al servizio non riuscita']};
  const detail=errors[result.reason]||errors.network;
  status.textContent=bi(detail[0],detail[1])+(result.http?' (HTTP '+result.http+')':'');
 }
@@ -542,4 +580,4 @@ function transparentSanta(src){return new Promise(resolve=>{const im=new Image()
 transparentSanta(themeArt.christmas.cat).then(uri=>{themeArt.christmas.cat=uri;const cat=document.querySelector('.santa-cat');if(cat&&document.body.dataset.theme==='christmas')cat.src=uri;});
 
 
-</script><script>if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)&&window.parent===window){navigator.serviceWorker.register('./sw.js').catch(()=>{});}</script></body></html>
+</script><script>if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)&&window.parent===window){navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});}</script></body></html>
