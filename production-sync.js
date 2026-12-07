@@ -39,7 +39,6 @@ async function revisionId(payload){
 async function sync(record,day,entry,persist,request,makeId){
  const nextPayload=diaryPayload(record,day);
  if(!entry.pending){
-  if(entry.last===JSON.stringify(nextPayload)&&entry.receipt?.backup==='done')return 'duplicate';
   entry.pending={...nextPayload,id:await makeId(nextPayload)};
   if(!persist())return 'storage';
  }
