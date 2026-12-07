@@ -389,7 +389,7 @@ function hasContent(r){return Object.values(r.meals).some(a=>a.length)||Object.v
 function hasUnfinished(r){return personDraft.trim()||expenseDraft.amount.trim()||expenseDraft.note.trim()||Object.values(r.mealDrafts).some(v=>v.trim());}
 
 // Private, temporary acceptance link; never store its credential in the public source or browser storage.
-const historyTestToken=(()=>{if(!LIVE&&(location.origin!=='https://sc818.github.io'||!location.pathname.startsWith('/cara-tao-preview/')))return '';const k='cara-history-private-link',m=location.hash.match(/^#history-test=([A-Za-z0-9_-]{43})$/);try{if(m){localStorage.setItem(k,m[1]);history.replaceState(history.state,'',location.pathname+location.search);return m[1];}return localStorage.getItem(k)||'';}catch{return m?.[1]||'';}})();
+const historyTestToken=(()=>{if(!LIVE&&(location.origin!=='https://sc818.github.io'||!location.pathname.startsWith('/cara-tao-preview/')))return '';const k='cara-history-private-link',m=location.hash.match(/^#history-test=([A-Za-z0-9_-]{43})$/);let token=m?.[1]||'';try{token=token||localStorage.getItem(k)||sessionStorage.getItem('cara-history-test-session')||'';if(token)localStorage.setItem(k,token);if(m&&token)history.replaceState(history.state,'',location.pathname+location.search);return token;}catch{return token;}})();
 function parseHistoryStory(raw,makeEmpty,foodDictionary){
  const norm=s=>String(s).trim().normalize('NFC').toLocaleLowerCase('it').replace(/[’‘]/g,"'").replace(/[?？]+$/,'').trim();
  const words=(s)=>s.split(/[,，、]/).map(x=>x.trim()).filter(Boolean);
@@ -467,19 +467,17 @@ function historyStory(raw){
 let historyRequest=0;
 async function fetchCloudHistory(d,fetcher=window.fetch.bind(window)){
  const endpoint=(LIVE?location.origin:'https://tao.iron-roast.com')+'/api/history?date='+encodeURIComponent(d);
+ if(!historyTestToken)return {status:'unavailable',reason:'link'};
  try{
-  const request=(token='')=>fetcher(endpoint,{method:'GET',credentials:token?'omit':'include',...(token?{headers:{Authorization:'Bearer '+token}}:{}),cache:'no-store',redirect:'error'});
-  let res;
-  if(historyTestToken){try{res=await request(historyTestToken);}catch{} }
-  if(!res||res.status===401||res.status===403)res=await request();
-  const type=res.headers.get('Content-Type')||'';
-  if(res.status===401||res.status===403)return {status:'unauthorized'};
-  if(!type.includes('application/json'))return {status:'unavailable'};
+  const res=await fetcher(endpoint,{method:'GET',credentials:'omit',headers:{Authorization:'Bearer '+historyTestToken},cache:'no-store',redirect:'error'});
+  if(res.status===401||res.status===403)return {status:'unavailable',reason:'key',http:res.status};
+  if(!(res.headers.get('Content-Type')||'').includes('application/json'))return {status:'unavailable',reason:'route',http:res.status};
   const x=await res.json();
   if(res.status===404&&x.status==='missing'&&x.date===d)return {status:'missing'};
-  if(!res.ok||x.status!=='found'||x.source!=='notion'||x.date!==d||typeof x.text!=='string'||!x.text.trim())return {status:'unavailable'};
+  if(!res.ok)return {status:'unavailable',reason:res.status===502?'notion':'route',http:res.status};
+  if(x.status!=='found'||x.source!=='notion'||x.date!==d||typeof x.text!=='string'||!x.text.trim())return {status:'unavailable',reason:'content',http:res.status};
   return {status:'found',text:x.text};
- }catch{return {status:'unavailable'};}
+ }catch{return {status:'unavailable',reason:'network'};}
 }
 async function openHistoryDay(d){
  if(!validDay(d)||d>romeDay())return;
@@ -494,7 +492,9 @@ async function openHistoryDay(d){
   openPreview('read',d,true);window.scrollTo(0,0);return;
  }
  if(result.status==='missing'){status.textContent=bi('這一天尚無日記。','Nessun diario per questa data.');return;}
- status.textContent=bi('暫時無法讀取 Notion 日記，請重試。','Diario Notion temporaneamente non disponibile. Riprova.');
+ const errors={link:['私人連結未載入','Link privato non caricato'],key:['私人連結與 Worker 設定不一致','Link privato non corrispondente'],route:['日記服務路徑異常','Percorso del servizio non disponibile'],notion:['Worker 無法讀取 Notion','Il servizio non riesce a leggere Notion'],content:['Notion 回傳內容異常','Contenuto Notion non valido'],network:['無法連接日記服務','Connessione al servizio non riuscita']};
+ const detail=errors[result.reason]||errors.network;
+ status.textContent=bi(detail[0],detail[1])+(result.http?' (HTTP '+result.http+')':'');
 }
 $('#screen').addEventListener('click',e=>{const b=e.target.closest('button[data-read]');if(!b)return;e.preventDefault();e.stopPropagation();if(!liveSyncBusy)openHistoryDay(b.dataset.read);});
 $('#lang').onclick=()=>{lang=lang==='zh'?'it':'zh';save();render();if(!$('#readingPanel').hidden){if(previewRecord?._cloudText)openPreview(previewMode,previewDate,true);else if(previewMode==='read')void openHistoryDay(previewDate);else if(previewRecord)openPreview(previewMode,previewDate,true);}};$('#date').onchange=e=>changeDay(e.target.value);document.addEventListener('input',onInputs);document.addEventListener('change',e=>{if(e.target.matches('select[data-time-part],select[data-field]'))onInputs(e);});document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||liveSyncBusy)return;if(b.id==='historyLanguage'){$('#lang').click();return;}if(LIVE&&['sample','importTest'].includes(b.id))return;if(b.dataset.shift){changeDay(dayShift(view==='history'?(readDay||date):date,Number(b.dataset.shift)));return;}if(b.dataset.action){handleAction(b);return;}if(b.dataset.set){const r=getRecord(),f=b.dataset.set,v=getPath(r,f)===b.dataset.value?null:b.dataset.value;setPath(r,f,v);if(f==='sleep.pills'&&v!=='yes')r.sleep.dose='';if(f==='bowel'&&v!=='yes')r.bowelType=null;if(f==='social.met'&&v!=='yes'){r.social.people=[];r.social.activities=[];openMultiMenu='';}save();render();return;}if(b.id==='menu'){let n=$('#headerMenu');n.innerHTML=['today','history','charts','settings'].map(k=>`<button data-view="${k}">${uiIcon(k)}${t(k)}</button>`).join('');n.hidden=!n.hidden;return;}if(b.dataset.view){go(b.dataset.view);return;}if(b.dataset.read){return;}if(b.id==='sample'){let r=empty();r.sleep={bed:'01:00',wake:'09:00',pills:'yes',dose:'',quality:'good',wakes:'0'};r.meals.breakfast=['餅乾','牛奶','咖啡'];r.meals.lunch=['蛋炒飯'];r.practice.done='yes';r.practice.minutes='120';r.rehab.done='no';r.bowel='no';r.mood='neutral';r.energy='average';r.limbSymptoms=['tremor'];r.bodyNote=bi('腿部','Gambe');r.social={met:'yes',people:['朋友 A'],activities:['socialEat']};data.drafts[date]=r;save();go('today');}if(b.id==='csvExport')csvExport();if(b.id==='importTest')$('#testFile').click();if(!LIVE&&b.id==='saveVerification')location.href='./save-verification.html';if(b.id==='importVocab')$('#vocabFile').click();if(b.id==='exportVocab')dl(JSON.stringify(vocabSnapshot(),null,2),'cara-tao-vocabulary.json','application/json');if(b.id==='save'){void saveFromForm();return;}if(b.id==='preview'){const r=getRecord();if(hasUnfinished(r)){notify(bi('請先完成尚未加入的食物、人物或開銷。','Completa prima le voci non ancora aggiunte.'));return;}openPreview();}if(['back','closePreview'].includes(b.id))closePreview();if(b.id==='confirm'){closePreview(false);void saveFromForm();return;}if(b.id==='export'){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));a.download=LIVE?'cara-private-diary-backup.json':'cara-test-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);}});$('#readingPanel').addEventListener('cancel',e=>{e.preventDefault();if(!liveSyncBusy)closePreview();});document.addEventListener('change',e=>{if(!LIVE&&e.target.id==='testFile'&&e.target.files[0])importTest(e.target.files[0]);if(e.target.id==='vocabFile'&&e.target.files[0])importVocabulary(e.target.files[0]);});window.addEventListener('pagehide',save);render();refreshTheme();window.addEventListener('focus',refreshTheme);if(LIVE){if(production.vocabTransfer?.ok)notify(bi('食物與復健詞庫已完成合併。','Vocabolario di alimentazione e riabilitazione aggiornato.'));else if(production.vocabTransfer&&!production.vocabTransfer.ok)notify(bi('詞庫載入失敗，原有資料已保留。','Importazione non riuscita; dati precedenti conservati.'));window.addEventListener('hashchange',()=>{if(location.hash.startsWith('#vocab='))location.reload();});}
