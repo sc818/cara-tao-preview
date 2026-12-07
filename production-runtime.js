@@ -1,5 +1,4 @@
-/* Production-only bootstrap. Public preview never reads or sends production data.
-   Private configuration is provisioned separately; no secrets or diary data are embedded. */
+/* Cloud diary writer; both supported diary URLs use the existing write-only backend. */
 (function(root){
 "use strict";
 const LIVE_HOST='tao.iron-roast.com';
@@ -7,7 +6,7 @@ const DAILY_ENDPOINT="https://script.google.com/macros/s/AKfycbyHguQWdWWyZ6LJYCe
 const LIVE_KEY='cara-tao-production-v1';
 const OLD_KEY='piano-piano-diary-v2';
 const PRIVATE_KEY='cara-tao-private-cloud-config-v1';
-const isLive=(loc)=>loc.protocol==='https:'&&loc.hostname===LIVE_HOST;
+const isLive=(loc)=>loc.protocol==='https:'&&(loc.hostname===LIVE_HOST||(loc.hostname==='sc818.github.io'&&/^\/cara-tao-preview(?:\/|$)/.test(loc.pathname)));
 const empty=()=>({app:'cara-tao-production',version:1,records:{},drafts:{},options:{food:[],pieces:[],rehab:[],people:[]},inputs:{},sync:{}});
 const key=v=>v.trim().normalize('NFC').toLocaleLowerCase('it');
 const validOptions=x=>x&&['food','rehab'].every(k=>Array.isArray(x.options?.[k])&&x.options[k].length<=1000&&x.options[k].every(v=>typeof v==='string'&&v.trim()&&v.length<=120));
@@ -89,12 +88,12 @@ async function resolveConfig(loc,existing,fetcher){
  }catch{return null;}finally{clearTimeout(timer);}
 }
 async function request(cfg,action,pending){
- if(!cfg)return {status:'local'};
+ if(!cfg)return {status:'unavailable'};
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),30000);
  try{
   const base={action:'mobile-diary-'+action,key:cfg.key};
   const response=await fetch(cfg.endpoint,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},credentials:'omit',redirect:'follow',cache:'no-store',signal:controller.signal,body:JSON.stringify(action==='save'?{...base,payload:pending}:{...base,id:pending.id,date:pending.date})});
-  if([404,405,503].includes(response.status))return {status:'local'};
+  if([404,405,503].includes(response.status))return {status:'unavailable'};
   if([401,403].includes(response.status))return {status:'denied'};
   if(!response.ok)throw Error('request');
   const result=await response.json();if(result?.status==='denied'||result?.code==='denied')return {status:'denied'};return result;
