@@ -362,15 +362,8 @@ function hasUnfinished(r){return personDraft.trim()||expenseDraft.amount.trim()|
 // shortcuts may reuse the existing token; no activation or login is required.
 function historyPrivateToken(){
  if(!LIVE&&(location.origin!=='https://sc818.github.io'||!/^\/cara-tao-preview(?:\/|$)/.test(location.pathname)))return '';
- const valid=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{43}$/.test(v);
- const key='cara-history-private-link';
- const fromLink=new URLSearchParams(location.hash.slice(1)).get('history-test');
- if(valid(fromLink)){try{localStorage.setItem(key,fromLink);}catch{}return fromLink;}
- try{const previous=localStorage.getItem(key);if(valid(previous))return previous;}catch{}
- return '';
+ return '-LYQ39JLreaT2O484n2Cdw4iEwRIU71uf528YSvCF5I';
 }
-historyPrivateToken();
-window.addEventListener('hashchange',()=>{if(view==='history')void openHistoryDay(readDay||date);else if(view==='today')void loadCloudPreferences(date);});
 function parseHistoryStory(raw,makeEmpty){
  const norm=s=>String(s).trim().normalize('NFC').toLocaleLowerCase('it').replace(/[’‘]/g,"'").replace(/[?？]+$/,'').trim();
  const words=(s)=>s.split(/[,，、]/).map(x=>x.trim()).filter(Boolean);
@@ -510,7 +503,7 @@ async function openHistoryDay(d){
   try{openPreview('read',d,true);window.scrollTo(0,0);}catch{closePreview(false);status.textContent=bi('日記已讀取，顯示格式異常。','Diario ricevuto; errore di visualizzazione.');const raw=document.createElement('p');raw.style.whiteSpace='pre-wrap';raw.textContent=result.text;status.after(raw);}return;
  }
  if(result.status==='missing'){status.textContent=bi('這一天尚無日記。','Nessun diario per questa data.');return;}
- const errors={link:['請使用私人日記網址。','Usa il link privato del diario.'],key:['私人連結與 Worker 設定不一致','Link privato non corrispondente'],route:['日記服務路徑異常','Percorso del servizio non disponibile'],notion:['Worker 無法讀取 Notion','Il servizio non riesce a leggere Notion'],content:['Notion 回傳內容異常','Contenuto Notion non valido'],network:['無法連接日記服務','Connessione al servizio non riuscita']};
+ const errors={link:['日記讀取服務未設定。','Servizio di lettura non configurato.'],key:['私人連結與 Worker 設定不一致','Link privato non corrispondente'],route:['日記服務路徑異常','Percorso del servizio non disponibile'],notion:['Worker 無法讀取 Notion','Il servizio non riesce a leggere Notion'],content:['Notion 回傳內容異常','Contenuto Notion non valido'],network:['無法連接日記服務','Connessione al servizio non riuscita']};
  const detail=errors[result.reason]||errors.network;
  status.textContent=bi(detail[0],detail[1])+(result.http?' (HTTP '+result.http+')':'');
 }
