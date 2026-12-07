@@ -27,56 +27,36 @@ function mergeVocabulary(state,x){
  return added;
 }
 function bootstrap(storage,loc,migrate){
- if(!isLive(loc))return {live:false};
+ const state=empty();
+ // Only language and vocabulary preferences are retained. Diary drafts, records
+ // and submission receipts are never persisted on this device.
  try{
-  const raw=storage.getItem(OLD_KEY),existing=storage.getItem(LIVE_KEY);
-  let state=existing?JSON.parse(existing):empty();
-  if(state.app!=='cara-tao-production'||!['records','drafts','options','inputs','sync'].every(k=>state[k]&&typeof state[k]==='object'&&!Array.isArray(state[k])))throw Error('Invalid destination');
-  if(raw&&!state.legacyMigration?.complete){
-   const result=migrate(JSON.parse(raw),existing?state:null,storage.getItem('piano-piano-lang-v2'));
-   if(!result.state)throw Error('Conflicting dates');
-   state=result.state;
+  for(const keyName of [OLD_KEY,LIVE_KEY,'cara-tao-v28-theme-test','cara-tao-preferences-v1']){
+   const old=JSON.parse(storage.getItem(keyName)||'null');
+   if(!old)continue;
+   for(const k of ['food','pieces','rehab','people']){
+    const items=old.options?.[k];
+    if(Array.isArray(items))state.options[k]=[...new Set([...state.options[k],...items.filter(v=>typeof v==='string'&&v.trim()&&v.length<=120)])];
+   }
+   if(old.vocabCounts&&typeof old.vocabCounts==='object')state.vocabCounts={...state.vocabCounts,...old.vocabCounts};
   }
-  let cfg=null;
-  try{const x=JSON.parse(storage.getItem(PRIVATE_KEY)||'null');if(x&&typeof x.endpoint==='string'&&/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(x.endpoint)&&typeof x.key==='string'&&x.key.length>=24)cfg=x;}catch{}
-  if(cfg?.vocabulary&&!state.privateVocabImported){mergeVocabulary(state,cfg.vocabulary);state.privateVocabImported=true;}
-  // Private vocabulary transfer via URL fragment; fragments are not sent in HTTP requests.
-  // Apply only on the real origin and clear the fragment only after persistence succeeds.
-  let vocabTransfer=null;
+ }catch{}
+ let vocabTransfer=null;
+ try{
+  const staged=storage.getItem('cara-tao-private-vocabulary-v1');
+  if(staged){const added=mergeVocabulary(state,JSON.parse(staged));vocabTransfer={ok:true,added};}
   if(typeof loc.hash==='string'&&loc.hash.startsWith('#vocab=')){
-   try{
-    if(loc.hash.length>30000)throw Error('oversized vocabulary');
-    const incoming=JSON.parse(decodeURIComponent(loc.hash.slice(7)));
-    const copy=JSON.parse(JSON.stringify(state));
-    const added=mergeVocabulary(copy,incoming);
-    copy.privateVocabImported=true;
-    state=copy;vocabTransfer={ok:true,added};
-   }catch{vocabTransfer={ok:false};}
+   if(loc.hash.length>30000)throw Error('oversized vocabulary');
+   const added=mergeVocabulary(state,JSON.parse(decodeURIComponent(loc.hash.slice(7))));vocabTransfer={ok:true,added};
   }
-  // A setup page on the same origin can prepare the vocabulary before the site switch.
-  // This key contains vocabulary only, never credentials or diary entries.
-  const stagedRaw=storage.getItem('cara-tao-private-vocabulary-v1');
-  if(stagedRaw){
-   try{
-    const staged=JSON.parse(stagedRaw);
-    const copy=JSON.parse(JSON.stringify(state));
-    const added=mergeVocabulary(copy,staged);
-    copy.privateVocabImported=true;
-    state=copy;
-    if(!vocabTransfer&&added>0)vocabTransfer={ok:true,added};
-   }catch{if(!vocabTransfer)vocabTransfer={ok:false};}
-  }
-  // Preserve the old key; only commit the independently named new storage.
-  storage.setItem(LIVE_KEY,JSON.stringify(state));
-  return {live:true,state,config:cfg,blocked:false,vocabTransfer};
- }catch{return {live:true,state:empty(),config:null,blocked:true};}
+ }catch{vocabTransfer={ok:false};}
+ return {live:isLive(loc),state,config:null,blocked:false,vocabTransfer};
 }
 // Read only the two existing public configuration literals from the pinned original site.
 const LEGACY_SOURCE='https://raw.githubusercontent.com/sc818/cara-tao/e6c24419dfe5694793a2bd90a2fa24a238caf9a3/index.html';
 async function resolveConfig(loc,existing,fetcher){
  if(!isLive(loc))return null;
- // Use the same existing public, current-day-only writer identifier as the original site.
- // No per-device activation. Preview remains isolated from production.
+ // Reuse the existing cloud writer; no local diary storage or activation.
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
  try{
   const response=await fetcher(LEGACY_SOURCE,{cache:'no-store',credentials:'omit',signal:controller.signal});
