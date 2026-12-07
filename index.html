@@ -389,7 +389,7 @@ function hasContent(r){return Object.values(r.meals).some(a=>a.length)||Object.v
 function hasUnfinished(r){return personDraft.trim()||expenseDraft.amount.trim()||expenseDraft.note.trim()||Object.values(r.mealDrafts).some(v=>v.trim());}
 
 // Private, temporary acceptance link; never store its credential in the public source or browser storage.
-const historyTestToken=(()=>{if(location.origin!=='https://sc818.github.io'||!location.pathname.startsWith('/cara-tao-preview/'))return '';const k='cara-history-test-session',m=location.hash.match(/^#history-test=([A-Za-z0-9_-]{43})$/);try{if(m){sessionStorage.setItem(k,m[1]);history.replaceState(history.state,'',location.pathname+location.search);return m[1];}return sessionStorage.getItem(k)||'';}catch{return m?.[1]||'';}})();
+const historyTestToken=(()=>{if(!LIVE&&(location.origin!=='https://sc818.github.io'||!location.pathname.startsWith('/cara-tao-preview/')))return '';const k='cara-history-private-link',m=location.hash.match(/^#history-test=([A-Za-z0-9_-]{43})$/);try{if(m){localStorage.setItem(k,m[1]);history.replaceState(history.state,'',location.pathname+location.search);return m[1];}return localStorage.getItem(k)||'';}catch{return m?.[1]||'';}})();
 function parseHistoryStory(raw,makeEmpty,foodDictionary){
  const norm=s=>String(s).trim().normalize('NFC').toLocaleLowerCase('it').replace(/[’‘]/g,"'").replace(/[?？]+$/,'').trim();
  const words=(s)=>s.split(/[,，、]/).map(x=>x.trim()).filter(Boolean);
