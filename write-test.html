@@ -1,0 +1,22 @@
+<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Cara Tao 寫入驗收</title><style>body{font:17px/1.6 system-ui,sans-serif;background:#fcfaf5;color:#382f28;max-width:560px;padding:24px;margin:auto}button{font:inherit;padding:12px 20px;border:1px solid #395b4c;border-radius:10px;background:#395b4c;color:white}button:disabled{opacity:.45}pre{white-space:pre-wrap;background:white;padding:16px;border:1px solid #d7d2c7;border-radius:10px}</style><h1>Cara Tao 寫入驗收</h1><p>此頁只會寫入 2099 年 12 月的模擬紀錄，與正式日記隔離。私人金鑰只保留在這個頁面的記憶體，不傳給 GitHub。</p><button id="run" disabled>執行雲端寫入測試</button><pre id="out" aria-live="polite">正在確認私人測試連結…</pre><script>
+'use strict';
+const endpoint="https://script.google.com/macros/s/AKfycbyHguQWdWWyZ6LJYCeKpyg_84QGNPRZ9e33b_3lvI4AS4-bWUia7ZmaGUqWaDgGftc4/exec";
+const out=document.getElementById('out'), btn=document.getElementById('run');
+const key=location.hash.match(/^#key=([a-f0-9]{64})$/i)?.[1];
+if(key){history.replaceState(null,'',location.pathname);out.textContent='私人連結已取得，請按執行。';btn.disabled=false;}else{out.textContent='請使用 Apps Script caraPrepareWebTest 執行記錄中的私人連結。';}
+async function req(action,p){const r=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},credentials:'omit',redirect:'follow',body:JSON.stringify({action:'mobile-diary-'+action,key,...(action==='save'?{payload:p}:{id:p.id,date:p.date})})});if(!r.ok)throw Error('HTTP '+r.status);return r.json();}
+const assert=(v,m)=>{if(!v)throw Error(m)};
+btn.onclick=async()=>{btn.disabled=true;out.textContent='測試中…';try{
+const date='2099-12-'+String(1+crypto.getRandomValues(new Uint32Array(1))[0]%28).padStart(2,'0');
+const a={date,id:crypto.randomUUID(),sections:{food:'Colazione: TEST caffè'},notes:'',fields:{}};
+const b={date,id:crypto.randomUUID(),sections:{food:'Pranzo: TEST riso'},notes:'',fields:{}};
+let l=await req('lookup',a);assert(l.status==='missing'&&l.id===a.id,'初始查詢：'+l.status);
+let x=await req('save',a);assert(x.status==='saved'&&x.backup==='done','首次儲存：'+x.status+' / '+x.backup);
+out.textContent+='\n✓ 首次寫入成功';
+x=await req('save',b);assert(x.status==='saved'&&x.backup==='done','同日更新：'+x.status+' / '+x.backup);
+out.textContent+='\n✓ 同日補充成功';
+x=await req('save',b);assert(x.status==='duplicate'&&x.backup==='done','重送：'+x.status+' / '+x.backup);
+l=await req('lookup',a);assert(l.status==='duplicate'&&l.backup==='done','舊回執：'+l.status);
+out.textContent+='\n✓ 重送未新增日記\n✓ 舊回執仍有效\nPASS｜測試日期 '+date+'\n正式日記仍未接通。';
+}catch(e){out.textContent+='\n未通過：'+e.message+'。不要啟用正式寫入。';}finally{btn.disabled=false;}};
+</script></html>
