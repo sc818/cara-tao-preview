@@ -271,14 +271,14 @@ function doPost(e){
     const c=caraConfig();
     const requestDate=q.action==='mobile-diary-save'?q.payload?.date:q.date;
     // Existing public website identifier is NOT a private authentication secret.
-    // Compatibility is write-only, Rome's current date only, no historical reads.
+    // Existing-client compatibility is write-only for valid dates through today; no diary content is returned.
     const existingClient=typeof q.key==='string'&&/^[a-f0-9]{64}$/i.test(q.key)&&
       Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,q.key,Utilities.Charset.UTF_8).map(x=>((x+256)%256).toString(16).padStart(2,'0')).join('')==='dc643749482b0cab6cd7f2d9b64824f7340e73c6fbc68fb7a5174e080c7a8428';
     const today=Utilities.formatDate(new Date(),'Europe/Rome','yyyy-MM-dd');
-    if(!privateAccess&&!(c.live&&existingClient&&requestDate===today))return caraResponse({status:'denied'});
+    if(!privateAccess&&!(c.live&&existingClient&&typeof requestDate==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(requestDate)&&requestDate<=today))return caraResponse({status:'denied'});
     // Web tests can only write explicitly synthetic dates in the isolated test folder.
     if(!c.live && !/^2099-12-(?:0[1-9]|1[0-9]|2[0-8])$/.test(requestDate||''))return caraResponse({status:'denied'});
-    if(c.live && (!/^\d{4}-\d{2}-\d{2}$/.test(requestDate||'')||requestDate>Utilities.formatDate(new Date(),'Europe/Rome','yyyy-MM-dd')))return caraResponse({status:'denied'});
+    if(c.live && (typeof requestDate!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(requestDate)||!Number.isFinite(Date.parse(requestDate+'T00:00:00Z'))||new Date(requestDate+'T00:00:00Z').toISOString().slice(0,10)!==requestDate||requestDate>today))return caraResponse({status:'denied'});
     if(q.action==='mobile-diary-save')return caraResponse(caraDailySave(caraStore(c),q.payload));
     if(q.action==='mobile-diary-lookup'){
       // The new client must include date as well as id. Old client is unchanged.
