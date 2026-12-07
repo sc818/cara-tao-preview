@@ -281,7 +281,7 @@ function closePreview(restore=true){const p=$('#readingPanel');p.hidden=true;doc
 
 function notify(msg){let el=$('#status');el.textContent=msg;el.setAttribute('role','status');}function changeDay(d){
  if(!validDay(d)||d>romeDay()){$('#date').value=view==='history'?(readDay||date):date;return;}
- if(view==='history'||d!==romeDay()){
+ if(view==='history'){
   if(!$('#readingPanel').hidden)closePreview(false);
   readDay=d;view='history';openMultiMenu='';render();void openHistoryDay(d);return;
  }
